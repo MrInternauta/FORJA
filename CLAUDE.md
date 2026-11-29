@@ -73,7 +73,9 @@ El sync es la parte con más aristas del producto; lo que ya está resuelto no s
 
 Ver `docs/ESTADO.md`. Resumen: Fase 0 + Fase 1 completas y en producción (Vercel). **Fase 2 (social, bloques 2A
 y 2B de `docs/plan-fase2-social.md`) implementada y verificada en la rama `feat/social-api`**, pendiente de mergear
-(el merge aplica las migraciones 0008–0010 en producción). Pagos de Fase 3: **Stripe** (decidido 2026-11-29).
+(el merge aplica las migraciones 0008–0010 en producción). Pagos de Fase 3: **Stripe** (decidido 2026-11-29). Perfiles **públicos por defecto** (0011, solo usuarios nuevos).
+Catálogo: **free-exercise-db** traducido a es-MX, imágenes en Storage (Fase 2C, en curso). IA de Fase 3: interfaz
+**genérica OpenAI-compatible** (`LLM_BASE_URL`/`LLM_API_KEY`/`LLM_MODEL`), la key se agrega después.
 Batería E2E en `forja/e2e/` (fuera de CI: necesita `supabase start` y Chrome): `api.mjs`, `social.mjs`, `web.mjs`
 (offline) y `a11y.mjs` (axe + objetivos ≥44 px). `pnpm e2e` acepta `API_URL`, `WEB_URL` y `CHROME_PATH`. Pendiente:
 

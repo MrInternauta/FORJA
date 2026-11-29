@@ -12,14 +12,16 @@ Registro de lo construido en las sesiones de planeación y generación, con las 
 | Región | LATAM (es-MX), sin requisitos regulatorios especiales; unidades en kg |
 | Pagos (Fase 3) | **Stripe** (tarjeta internacional) basta por ahora; OXXO/SPEI se reevalúa con datos de conversión (2026-11-29). Aislado en futuro `BillingModule` |
 | Hosting | **Vercel** (web y api, integración Git; 2026-11-27). Las imágenes OCI se siguen construyendo en CI |
+| Catálogo de ejercicios | **free-exercise-db** (yuhonas, Unlicense, 876 ejercicios, commit fijado `f00c92c`), importado completo (incluye estiramientos), nombres e instrucciones traducidos a es-MX en el import, imágenes en Supabase Storage (2026-11-29). Hevy descartado: sus términos de API prohíben importar a otro tracker y no expone media |
+| Proveedor LLM (Fase 3) | **Interfaz genérica OpenAI-compatible** (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`), proveedor sin elegir: la API key se agrega después y sin ella el módulo de IA queda apagado (2026-11-29) |
 | Racha | **Semanal** contra objetivo configurable 1–7 (no diaria); 1 semana de gracia ganada cada 4 cumplidas |
 
 ## Preguntas abiertas AÚN sin respuesta del founder
 
 1. ~~¿Stripe basta o hace falta OXXO/SPEI?~~ → Stripe por ahora (2026-11-29).
-2. Origen de la media del catálogo (propia / licenciada / catálogo reducido inicial).
+2. ~~Origen de la media del catálogo~~ → free-exercise-db traducido, imágenes en Storage (2026-11-29).
 3. ~~Hosting definitivo del backend~~ → Vercel (2026-11-27).
-4. Proveedor LLM para Fase 3.
+4. ~~Proveedor LLM para Fase 3~~ → interfaz genérica OpenAI-compatible; el proveedor y la key se eligen al llegar (2026-11-29).
 5. ~~Visibilidad por defecto~~ → **público por defecto** (2026-11-29), los perfiles existentes no cambian.
 
 ## Hecho y verificado
@@ -462,9 +464,13 @@ con `PATCH /me {is_public:false}` explícito.
 
 ## Después (en orden)
 
-1. Pasada manual con VoiceOver/TalkBack.
-2. Mergear Fase 2 a `main` (aplica 0008–0010 en producción) y pasada de lectores de pantalla también en las rutas sociales.
-3. Fase 3 (Stripe + IA) según `docs/arquitectura.md` §7.
+1. **Fase 2C — Catálogo free-exercise-db (EN CURSO, rama `feat/catalogo-free-exercise-db`, apilada sobre
+   `feat/social-api`).** Ver `docs/arquitectura.md` §7. Migración 0012 generada desde el dataset fijado + traducción
+   es-MX versionada; script idempotente que sube las imágenes al bucket público `exercise-media`; los 14 ejercicios
+   sembrados se enlazan a su equivalente (no se duplican ni se rompen FKs); detalle con imágenes e instrucciones.
+2. Pasada manual con VoiceOver/TalkBack (también rutas sociales y detalle de ejercicio).
+3. Mergear Fase 2 + 2C a `main` (aplica 0008–0012 en producción) y correr el script de imágenes contra producción.
+4. Fase 3 (Stripe + IA genérica) según `docs/arquitectura.md` §7.
 
 ## Deuda técnica registrada
 

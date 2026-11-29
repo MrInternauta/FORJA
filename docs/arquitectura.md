@@ -17,9 +17,9 @@
 Decisiones que requieren tu confirmación antes de avanzar a implementación:
 
 1. **Proveedor de pagos.** Recomiendo Stripe (ver §2, tabla comparativa), pero si el público objetivo paga mayoritariamente con OXXO/transferencia SPEI, Mercado Pago cambia la ecuación. ¿Tarjeta internacional es aceptable como único método en Fase 3? **Respuesta (2026-11-29): sí, Stripe basta por ahora.**
-2. **Origen de la media del catálogo.** ¿Producirás tus propias imágenes/videos, licenciarás un dataset existente, o empezamos con un catálogo reducido (~50 ejercicios) con media propia? Impacta costo, tiempo y riesgo legal (ver §8, R3).
+2. **Origen de la media del catálogo.** ¿Producirás tus propias imágenes/videos, licenciarás un dataset existente, o empezamos con un catálogo reducido (~50 ejercicios) con media propia? Impacta costo, tiempo y riesgo legal (ver §8, R3). **Respuesta (2026-11-29): dataset [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense) completo, traducido a es-MX, imágenes en Supabase Storage** (Fase 2C, §7). Hevy se descartó: sus términos de API prohíben importar datos a otro tracker y su API no expone media.
 3. **Hosting del backend NestJS.** Propongo contenedor OCI en Fly.io o Railway (tabla en §2). ¿Tienes preferencia o un VPS existente donde correr Podman en producción?
-4. **Proveedor de IA (Fase 3).** ¿Alguna preferencia de proveedor LLM? El diseño lo abstrae detrás de un módulo NestJS, pero conviene decidirlo antes de la Fase 3 para estimar costo por usuario PRO. No incluyo precios porque cambian con frecuencia: verificar en la página del proveedor al llegar a esa fase.
+4. **Proveedor de IA (Fase 3).** ¿Alguna preferencia de proveedor LLM? El diseño lo abstrae detrás de un módulo NestJS, pero conviene decidirlo antes de la Fase 3 para estimar costo por usuario PRO. No incluyo precios porque cambian con frecuencia: verificar en la página del proveedor al llegar a esa fase. **Respuesta (2026-11-29): interfaz genérica OpenAI-compatible** (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`); el proveedor se elige al llegar a la Fase 3 y la key se agrega entonces. Sin key, el módulo de IA queda apagado (los endpoints responden 503 legible).
 5. **Política de visibilidad por defecto.** ¿Los perfiles y entrenamientos nacen privados y el usuario opta por publicar (recomendado), o públicos por defecto como Hevy? Afecta RLS y el diseño del feed. **Respuesta (2026-11-29): públicos por defecto** (migración 0011); los perfiles ya existentes no cambian — nadie optó por ser público.
 
 ---
@@ -525,9 +525,23 @@ Perfiles públicos por defecto (opt-out en Perfil), follows, publicar workout al
 
 **Listo cuando:** dos cuentas pueden seguirse, ver sus entrenamientos publicados y copiarse rutinas; RLS de visibilidad verificada con tests de integración; sin degradación del flujo offline.
 
+### Fase 2C — Catálogo free-exercise-db (~1–2 sem)
+
+Importar los 876 ejercicios de free-exercise-db (commit fijado `f00c92c`, Unlicense) con nombre e instrucciones en
+es-MX (traducción versionada en el repo, generada una vez), nombre original en inglés buscable, nivel y categoría.
+Las imágenes (2 por ejercicio: inicio y fin del movimiento) se suben con un script idempotente a un bucket público
+`exercise-media` de Supabase Storage; la BD guarda la ruta relativa y el cliente arma la URL. Los 14 ejercicios
+sembrados en 0002 se enlazan a su equivalente del dataset en vez de duplicarse (los workouts existentes los
+referencian por FK). Mapeo de músculos y equipo a los enums existentes (sin enums nuevos de músculo: el heatmap tiene
+11 grupos).
+
+**Listo cuando:** `/ejercicios` muestra el catálogo completo en español con imagen; el detalle muestra las dos
+imágenes y las instrucciones; buscar "bench press" o "press banca" encuentra el mismo ejercicio; workouts y PRs
+previos siguen intactos; el SW cachea las imágenes vistas.
+
 ### Fase 3 — Premium + IA (semanas 23–29, ~6–7 sem)
 
-Integración Stripe (Checkout + Customer Portal + webhooks → rol PRO), gating de plan, módulo de IA en NestJS (generación de rutinas y recomendaciones a partir de historial y objetivos, con cuotas por usuario y caché de respuestas), pantalla de upgrade.
+Integración Stripe (Checkout + Customer Portal + webhooks → rol PRO), gating de plan, módulo de IA en NestJS detrás de una interfaz genérica OpenAI-compatible (proveedor intercambiable por configuración; sin `LLM_API_KEY` queda apagado) (generación de rutinas y recomendaciones a partir de historial y objetivos, con cuotas por usuario y caché de respuestas), pantalla de upgrade.
 
 **Listo cuando:** un pago de prueba (modo test) convierte FREE→PRO y el impago revierte; un PRO genera una rutina con IA que respeta el catálogo real (validada contra IDs existentes, nunca ejercicios inventados); costo de IA por usuario medido y con tope.
 
