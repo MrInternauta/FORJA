@@ -1,4 +1,11 @@
-import type { AchievementMetric, AchievementTier, EquipmentType, MuscleGroup } from "@forja/shared";
+import type {
+  AchievementMetric,
+  AchievementTier,
+  EquipmentType,
+  ExerciseCategory,
+  ExerciseLevel,
+  MuscleGroup,
+} from "@forja/shared";
 
 export const MUSCLE_LABELS: Record<MuscleGroup, string> = {
   chest: "Pecho",
@@ -67,4 +74,20 @@ export const METRIC_LABELS: Record<AchievementMetric, string> = {
   volume_kg: "Volumen",
   streak_weeks: "Racha semanal",
   prs: "Récords",
+};
+
+export const LEVEL_LABELS: Record<ExerciseLevel, string> = {
+  beginner: "Principiante",
+  intermediate: "Intermedio",
+  expert: "Experto",
+};
+
+export const CATEGORY_LABELS: Record<ExerciseCategory, string> = {
+  strength: "Fuerza",
+  stretching: "Estiramiento",
+  plyometrics: "Pliometría",
+  powerlifting: "Powerlifting",
+  olympic_weightlifting: "Halterofilia",
+  strongman: "Strongman",
+  cardio: "Cardio",
 };

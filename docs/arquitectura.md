@@ -110,6 +110,11 @@ create type equipment_type as enum (
   'barbell','dumbbell','machine','cable','bodyweight','kettlebell','band','cardio_machine','other'
 );
 create type subscription_status as enum ('active','past_due','canceled','incomplete');
+-- Migración 0012 (catálogo free-exercise-db):
+create type exercise_level as enum ('beginner','intermediate','expert');
+create type exercise_category as enum (
+  'strength','stretching','plyometrics','powerlifting','olympic_weightlifting','strongman','cardio'
+);
 
 -- ===== Perfiles (1:1 con auth.users) =====
 create table public.profiles (
@@ -133,6 +138,13 @@ create table public.exercises (
   equipment     equipment_type not null,
   media_url     text,            -- objeto en Storage (bucket público 'exercise-media')
   media_type    text check (media_type in ('image','video')),
+  -- Columnas añadidas por la migración 0012 (catálogo free-exercise-db):
+  source_id     text unique,     -- id en el dataset origen (NULL en ejercicios ADMIN sin catálogo)
+  name_en       text,            -- nombre original en inglés, buscable
+  instructions  text[] not null default '{}',
+  level         exercise_level,
+  category      exercise_category,
+  media_paths   text[] not null default '{}', -- rutas relativas en el bucket 'exercise-media'
   is_active     boolean not null default true,
   created_at    timestamptz not null default now()
 );
@@ -350,9 +362,9 @@ El registro/login ocurre **cliente ↔ Supabase Auth** (no pasa por NestJS). El 
 
 | Método | Ruta | Payload | Respuestas |
 |---|---|---|---|
-| GET | `/exercises` | query: `muscle_group?, equipment?, q?, cursor?` | `200` lista paginada |
+| GET | `/exercises` | query: `muscle_group?, equipment?, q?, cursor?` (`q` coincide con `name` o `name_en`, insensible a acentos y mayúsculas) | `200` lista paginada |
 | GET | `/exercises/:id` | — | `200`, `404` |
-| POST | `/exercises` | `{ name, description?, muscle_group, equipment, media_type? }` **ADMIN** | `201`, `403` |
+| POST | `/exercises` | `{ name, description?, muscle_group, equipment, media_type?, instructions?, level?, category? }` **ADMIN** | `201`, `403` |
 | PATCH | `/exercises/:id` | campos parciales **ADMIN** | `200`, `403` |
 | DELETE | `/exercises/:id` | soft-delete (`is_active=false`) **ADMIN** | `204`, `403` |
 | POST | `/exercises/:id/media-upload-url` | `{ content_type }` → URL firmada de subida **ADMIN** | `200`, `403` |

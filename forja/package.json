@@ -12,7 +12,9 @@
     "test": "turbo run test",
     "db:migrate": "supabase db push",
     "lint": "eslint .",
-    "e2e": "pnpm --filter @forja/e2e e2e"
+    "e2e": "pnpm --filter @forja/e2e e2e",
+    "catalogo:generar": "node supabase/catalogo/generar.mjs",
+    "catalogo:imagenes": "node supabase/catalogo/subir-imagenes.mjs"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.6",

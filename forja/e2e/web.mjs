@@ -14,9 +14,11 @@ fs.mkdirSync(SHOTS, { recursive: true });
 const user = await newUser("web");
 await onboard(user, `e2e_web_${String(Date.now()).slice(-8)}`);
 const api = (method, path, body) => call(user.token, method, path, body);
-const cat = (await api("GET", "/exercises")).body.items;
-const BENCH = cat.find((e) => e.name === "Press banca");
-const SQUAT = cat.find((e) => e.name === "Sentadilla trasera");
+// El catálogo son 876 ejercicios paginados; buscar por nombre exacto en vez de paginar todo.
+const byQ = async (q, name) => (await api("GET", `/exercises?q=${encodeURIComponent(q)}`)).body.items.find((e) => e.name === name);
+const BENCH = await byQ("press banca", "Press banca");
+const SQUAT = await byQ("sentadilla trasera", "Sentadilla trasera");
+const DEAD = await byQ("peso muerto", "Peso muerto");
 const ROUTINE_NAME = "E2E Fuerza";
 await api("POST", "/routines", {
   name: ROUTINE_NAME,
@@ -280,7 +282,6 @@ try {
   await shot("06-perfil-zona");
 
   section("Builder: reordenar con handle y flechas");
-  const DEAD = cat.find((e) => e.name === "Peso muerto");
   const rutinaOrden = await api("POST", "/routines", {
     name: "E2E Orden",
     exercises: [
@@ -341,6 +342,28 @@ try {
   check("flecha 'Bajar' sigue funcionando: [banca, peso muerto, sentadilla]",
     saved.exercises.map((e) => e.exercise_name).join("|") === "Press banca|Peso muerto|Sentadilla trasera",
     saved.exercises.map((e) => e.exercise_name));
+
+  section("Catálogo /ejercicios con media");
+  await page.goto(`${WEB}/ejercicios`, { waitUntil: "networkidle0" });
+  // Miniaturas del catálogo (free-exercise-db en el bucket exercise-media).
+  await page.waitForSelector("ul img", { visible: true, timeout: 15000 });
+  const thumbOk = await page.evaluate(() => {
+    const img = [...document.querySelectorAll("ul img")].find((i) => i.src.includes("exercise-media"));
+    return img ? img.complete && img.naturalWidth > 0 : false;
+  });
+  check("miniatura del catálogo carga (naturalWidth > 0)", thumbOk);
+  // Detalle: buscar por nombre en inglés y abrir la ficha.
+  await page.type('input[aria-label="Buscar ejercicio"]', "press banca");
+  await waitText(/Press banca/);
+  await page.evaluate(() => {
+    const b = [...document.querySelectorAll("ul li button")].find((x) => x.innerText.includes("Press banca"));
+    b.click();
+  });
+  await page.waitForSelector("ol li", { visible: true, timeout: 10000 });
+  const ficha = await text();
+  check("detalle muestra instrucciones e imágenes Inicio/Final",
+    /Inicio/.test(ficha) && /Final/.test(ficha) && /En inglés: Barbell Bench Press/.test(ficha));
+  await shot("08-ejercicio-detalle");
 
   check("sin errores de JS en la página", pageErrors.length === 0, pageErrors);
 } catch (e) {

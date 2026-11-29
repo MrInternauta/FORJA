@@ -83,12 +83,13 @@ async function smallTargets() {
   });
 }
 
-async function audit(path, theme, mobile) {
+async function audit(path, theme, mobile, setup) {
   await page.setViewport(
     mobile ? { width: 390, height: 844, isMobile: true, hasTouch: true } : { width: 1280, height: 800 },
   );
   await page.evaluate((t) => localStorage.setItem("theme", t), theme);
   await page.goto(`${WEB}${path}`, { waitUntil: "networkidle0" });
+  if (setup) await setup();
   await sleep(1200); // deja terminar la hidratacion y las animaciones
   const res = await page.evaluate(
     async (src, rules) => {
@@ -100,21 +101,32 @@ async function audit(path, theme, mobile) {
     RULES,
   );
   const tag = `${theme} ${mobile ? "mobile" : "desktop"}`;
+  const pathTag = setup ? `${path} (ficha)` : path;
   const desc = res.violations
     .map((v) => `${v.id}(${v.impact}): ${v.nodes.length} nodos — ${v.nodes[0]?.target?.join(" ")}`)
     .join(" | ");
-  check(`axe ${tag} ${path}: 0 violaciones`, res.violations.length === 0, desc || undefined);
+  check(`axe ${tag} ${pathTag}: 0 violaciones`, res.violations.length === 0, desc || undefined);
   if (mobile) {
     const small = await smallTargets();
-    check(`objetivos ≥44px ${tag} ${path}`, small.length === 0, small.join(" | "));
+    check(`objetivos ≥44px ${tag} ${pathTag}`, small.length === 0, small.join(" | "));
   }
 }
 
-const ROUTES = ["/feed", `/u/${nameA}`, `/post/${postW.id}`, "/notificaciones"];
+// Abre la ficha del primer ejercicio con media (detalle en sheet).
+async function abrirFichaEjercicio() {
+  await page.evaluate(() => {
+    const b = [...document.querySelectorAll("ul li button")].find((x) => x.innerText.trim().length > 0);
+    b?.click();
+  });
+  await sleep(600);
+}
+
+const ROUTES = ["/feed", `/u/${nameA}`, `/post/${postW.id}`, "/notificaciones", "/ejercicios"];
 for (const mobile of [false, true]) {
   for (const theme of ["dark", "light"]) {
     section(`axe ${theme} · ${mobile ? "mobile 390x844" : "desktop 1280x800"}`);
     for (const r of ROUTES) await audit(r, theme, mobile);
+    await audit("/ejercicios", theme, mobile, abrirFichaEjercicio);
   }
 }
 

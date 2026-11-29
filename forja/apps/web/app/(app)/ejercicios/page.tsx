@@ -6,7 +6,9 @@ import { Plus, Search, X } from "lucide-react";
 import type { Exercise, MuscleGroup } from "@forja/shared";
 import { MUSCLE_GROUPS } from "@forja/shared";
 import { api } from "@/lib/api";
-import { EQUIPMENT_LABELS, MUSCLE_LABELS } from "@/lib/labels";
+import { CATEGORY_LABELS, EQUIPMENT_LABELS, LEVEL_LABELS, MUSCLE_LABELS } from "@/lib/labels";
+import { exerciseMediaUrl } from "@/lib/supabase/media";
+import { EjercicioThumb } from "@/components/catalogo/ejercicio-thumb";
 import { useMe } from "@/components/auth/auth-gate";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -103,7 +105,7 @@ export default function EjerciciosPage() {
           onChange={(e) => setQ(e.target.value)}
           placeholder="Buscar ejercicio"
           aria-label="Buscar ejercicio"
-          className="w-full bg-transparent text-[var(--fg)] placeholder:text-[var(--fg-muted)] focus:outline-none"
+          className="min-h-11 w-full bg-transparent text-[var(--fg)] placeholder:text-[var(--fg-muted)] focus:outline-none"
         />
         {q && (
           <button type="button" onClick={() => setQ("")} aria-label="Limpiar búsqueda">
@@ -153,8 +155,9 @@ export default function EjerciciosPage() {
               <button
                 type="button"
                 onClick={() => setDetail(ex)}
-                className="superficie flex w-full items-center justify-between gap-3 p-4 text-left transition-colors duration-[var(--duration-fast)] hover:border-[var(--accent)]"
+                className="superficie flex w-full items-center gap-3 p-3 text-left transition-colors duration-[var(--duration-fast)] hover:border-[var(--accent)]"
               >
+                <EjercicioThumb mediaPaths={ex.media_paths} />
                 <div className="min-w-0">
                   <p className="truncate font-medium text-[var(--fg)]">{ex.name}</p>
                   <p className="text-sm text-[var(--fg-muted)]">
@@ -188,7 +191,7 @@ export default function EjerciciosPage() {
             <div className="mb-4 flex items-start justify-between gap-4">
               <div>
                 <h2 className="texto-display text-lg text-[var(--fg)]">{detail.name}</h2>
-                <p className="mt-1 text-sm text-[var(--fg-muted)]">
+                <p className="mt-1 text-sm text-[var(--fg)]">
                   {MUSCLE_LABELS[detail.muscle_group]} · {EQUIPMENT_LABELS[detail.equipment]}
                 </p>
               </div>
@@ -202,10 +205,49 @@ export default function EjerciciosPage() {
               </button>
             </div>
 
-            {/* Media demostrativa: placeholder hasta subir media (pregunta abierta #2) */}
-            <div className="mb-4 flex aspect-video items-center justify-center rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg)] text-xs uppercase tracking-wider text-[var(--fg-muted)]">
-              media demostrativa
-            </div>
+            {detail.media_paths.length > 0 ? (
+              <div className="mb-4 grid grid-cols-2 gap-3">
+                {detail.media_paths.slice(0, 2).map((path, i) => (
+                  <figure key={path}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={exerciseMediaUrl(path)}
+                      alt={`${detail.name}: posición ${i === 0 ? "inicial" : "final"}`}
+                      width={600}
+                      height={600}
+                      loading="lazy"
+                      decoding="async"
+                      className="aspect-square w-full rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--bg)] object-cover"
+                    />
+                    <figcaption className="mt-1 text-center text-xs text-[var(--fg)]">
+                      {i === 0 ? "Inicio" : "Final"}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            ) : null}
+
+            {(detail.level ?? detail.category) && (
+              <p className="mb-3 text-xs text-[var(--fg)]">
+                {[
+                  detail.level ? LEVEL_LABELS[detail.level] : null,
+                  detail.category ? CATEGORY_LABELS[detail.category] : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+            {detail.name_en && (
+              <p className="mb-3 text-xs text-[var(--fg)]">En inglés: {detail.name_en}</p>
+            )}
+
+            {detail.instructions.length > 0 && (
+              <ol className="mb-4 flex list-decimal flex-col gap-1.5 pl-5 text-sm leading-relaxed text-[var(--fg)]">
+                {detail.instructions.map((paso, i) => (
+                  <li key={i}>{paso}</li>
+                ))}
+              </ol>
+            )}
 
             {detail.description && (
               <p className="text-sm leading-relaxed text-[var(--fg-muted)]">{detail.description}</p>
