@@ -50,7 +50,11 @@ const nameB = `e2e_b_${String(now).slice(-8)}`;
 const nameC = `e2e_c_${String(now).slice(-8)}`;
 await onboard(A, nameA);
 await onboard(B, nameB);
-await onboard(C, nameC); // C se queda privado en toda la corrida
+await onboard(C, nameC);
+// Los perfiles nacen publicos (0011): A y C se hacen privados explicitos para
+// ejercitar los caminos de perfil privado. C se queda privado en toda la corrida.
+await call(A.token, "PATCH", "/me", { is_public: false });
+await call(C.token, "PATCH", "/me", { is_public: false });
 
 section("Visibilidad de perfiles");
 let r = await call(B.token, "GET", `/users/${nameA}`);

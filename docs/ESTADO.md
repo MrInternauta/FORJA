@@ -20,7 +20,7 @@ Registro de lo construido en las sesiones de planeación y generación, con las 
 2. Origen de la media del catálogo (propia / licenciada / catálogo reducido inicial).
 3. ~~Hosting definitivo del backend~~ → Vercel (2026-11-27).
 4. Proveedor LLM para Fase 3.
-5. Visibilidad por defecto: implementado **privado por defecto** con opt-in (`is_public`), confirmar.
+5. ~~Visibilidad por defecto~~ → **público por defecto** (2026-11-29), los perfiles existentes no cambian.
 
 ## Hecho y verificado
 
@@ -442,6 +442,13 @@ pantallas App Router (sin MongoDB/next-auth).
   solo para auth y media" lo permite) y la RLS de Storage limita a `avatars/{uid}/`.
 - Corregido al verificar: `INSERT … SELECT $N` sin cast fallaba con `uuid = text` (follow/like/comentario y la
   copia de rutinas): casts `::uuid`.
+
+#### Perfiles públicos por defecto (migración 0011, decisión 2026-11-29)
+
+`0011_perfil_publico_por_defecto` cambia el default de `profiles.is_public` a `true`: los perfiles nuevos nacen
+públicos y pueden hacerse privados en Perfil. A propósito NO toca las filas existentes — quien hoy es privado
+nunca optó por ser público. El onboarding lo anuncia en una línea muted y el e2e ejercita los caminos privados
+con `PATCH /me {is_public:false}` explícito.
 
 | Prueba | Resultado |
 |---|---|

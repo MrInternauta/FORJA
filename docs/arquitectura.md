@@ -20,7 +20,7 @@ Decisiones que requieren tu confirmación antes de avanzar a implementación:
 2. **Origen de la media del catálogo.** ¿Producirás tus propias imágenes/videos, licenciarás un dataset existente, o empezamos con un catálogo reducido (~50 ejercicios) con media propia? Impacta costo, tiempo y riesgo legal (ver §8, R3).
 3. **Hosting del backend NestJS.** Propongo contenedor OCI en Fly.io o Railway (tabla en §2). ¿Tienes preferencia o un VPS existente donde correr Podman en producción?
 4. **Proveedor de IA (Fase 3).** ¿Alguna preferencia de proveedor LLM? El diseño lo abstrae detrás de un módulo NestJS, pero conviene decidirlo antes de la Fase 3 para estimar costo por usuario PRO. No incluyo precios porque cambian con frecuencia: verificar en la página del proveedor al llegar a esa fase.
-5. **Política de visibilidad por defecto.** ¿Los perfiles y entrenamientos nacen privados y el usuario opta por publicar (recomendado), o públicos por defecto como Hevy? Afecta RLS y el diseño del feed.
+5. **Política de visibilidad por defecto.** ¿Los perfiles y entrenamientos nacen privados y el usuario opta por publicar (recomendado), o públicos por defecto como Hevy? Afecta RLS y el diseño del feed. **Respuesta (2026-11-29): públicos por defecto** (migración 0011); los perfiles ya existentes no cambian — nadie optó por ser público.
 
 ---
 
@@ -118,7 +118,7 @@ create table public.profiles (
   display_name text,
   avatar_url   text,
   role         app_role not null default 'FREE',
-  is_public    boolean not null default false,
+  is_public    boolean not null default true,              -- público por defecto desde la migración 0011 (los perfiles preexistentes conservan su valor)
   time_zone    text not null default 'America/Mexico_City', -- IANA; las semanas se cortan en su lunes 00:00 (migración 0006)
   created_at   timestamptz not null default now()
 );
@@ -521,7 +521,7 @@ Monorepo (pnpm workspaces + Turborepo: `apps/web`, `apps/api`, `packages/shared`
 
 ### Fase 2 — Social (semanas 17–22, ~5–6 sem)
 
-Perfiles públicos opt-in, follows, publicar workout al feed, feed de seguidos paginado, copiar rutina pública.
+Perfiles públicos por defecto (opt-out en Perfil), follows, publicar workout al feed, feed de seguidos paginado, copiar rutina pública.
 
 **Listo cuando:** dos cuentas pueden seguirse, ver sus entrenamientos publicados y copiarse rutinas; RLS de visibilidad verificada con tests de integración; sin degradación del flujo offline.
 
