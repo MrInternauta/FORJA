@@ -2,8 +2,14 @@
 
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, X } from "lucide-react";
+import { Plus, Share2, X } from "lucide-react";
 import type { Exercise, SyncResponse } from "@forja/shared";
+import { CreatePostSchema } from "@forja/shared";
+import { api, ApiError } from "@/lib/api";
+import { useMe } from "@/components/auth/auth-gate";
+import { Dialogo } from "@/components/ui/dialogo";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { ExercisePicker } from "@/components/rutinas/exercise-picker";
 import { CountUp } from "@/components/sesion/count-up";
 import { SetRow } from "@/components/sesion/set-row";
@@ -90,6 +96,7 @@ function SesionInner() {
       <ResumenSesion
         summary={finishResult.summary}
         rewards={finishResult.rewards}
+        workoutId={s?.id ?? null}
         prQueue={prQueue}
         onDismissPr={() => {
           const card = prQueue[0];
@@ -352,12 +359,14 @@ function ActivePanel({
 function ResumenSesion({
   summary,
   rewards,
+  workoutId,
   prQueue,
   onDismissPr,
   onDone,
 }: {
   summary: SessionSummary;
   rewards: SyncResponse["rewards"] | null;
+  workoutId: string | null;
   prQueue: TarjetaPrResumen[];
   onDismissPr: () => void;
   onDone: () => void;
@@ -403,6 +412,10 @@ function ResumenSesion({
         </p>
       )}
 
+      {workoutId && (
+        <PublicarEnFeed workoutId={workoutId} synced={rewards !== null} />
+      )}
+
       <button
         type="button"
         onClick={onDone}
@@ -421,6 +434,108 @@ function ResumenSesion({
         />
       )}
     </div>
+  );
+}
+
+/**
+ * "Publicar en el feed" en el resumen (plan fase 2 §5). Disabled con la razon
+ * visible cuando no aplica: sin conexion, workout aun sin sincronizar o perfil
+ * privado. 409 = ya publicado (sync perdido + reintento, p. ej.).
+ */
+function PublicarEnFeed({ workoutId, synced }: { workoutId: string; synced: boolean }) {
+  const { profile } = useMe();
+  const [abierto, setAbierto] = useState(false);
+  const [caption, setCaption] = useState("");
+  const [estado, setEstado] = useState<"idle" | "enviando" | "publicado" | "error">("idle");
+  const [mensaje, setMensaje] = useState<string | null>(null);
+
+  const bloqueo = !synced
+    ? "Publica cuando el entrenamiento se haya sincronizado."
+    : !profile.is_public
+      ? "Activa tu perfil público en Perfil para publicar."
+      : typeof navigator !== "undefined" && !navigator.onLine
+        ? "Publicar necesita conexión."
+        : null;
+
+  async function publicar() {
+    const parsed = CreatePostSchema.safeParse({
+      workout_id: workoutId,
+      caption: caption.trim() || undefined,
+    });
+    if (!parsed.success) return;
+    setEstado("enviando");
+    setMensaje(null);
+    try {
+      await api("/posts", { method: "POST", body: parsed.data });
+      setEstado("publicado");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setEstado("publicado");
+        return;
+      }
+      setEstado("error");
+      if (err instanceof ApiError && err.status === 422) {
+        setMensaje("Activa tu perfil público para publicar.");
+      } else {
+        setMensaje("No se pudo publicar. Inténtalo de nuevo.");
+      }
+    }
+  }
+
+  if (estado === "publicado") {
+    return <p className="text-sm font-semibold text-[var(--accent)]">Ya está en el feed</p>;
+  }
+
+  return (
+    <>
+      {bloqueo ? (
+        <p className="max-w-xs text-sm text-[var(--fg-muted)]">{bloqueo}</p>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setAbierto(true)}
+          className="flex min-h-12 items-center justify-center gap-2 rounded-[var(--radius-control)] border border-[var(--border)] px-8 text-sm text-[var(--fg)] transition-colors duration-[var(--duration-fast)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+        >
+          <Share2 size={16} strokeWidth={1.75} aria-hidden />
+          Publicar en el feed
+        </button>
+      )}
+
+      {abierto && (
+        <Dialogo
+          label="Publicar en el feed"
+          onClose={() => setAbierto(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+        >
+          <Card onClick={(e) => e.stopPropagation()} className="flex w-full max-w-md flex-col gap-4">
+            <p className="font-semibold text-[var(--fg)]">Publicar en el feed</p>
+            <label className="flex flex-col gap-1 text-left">
+              <span className="text-xs text-[var(--fg-muted)]">Comentario (opcional)</span>
+              <textarea
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+                maxLength={280}
+                rows={3}
+                placeholder="¿Cómo salió la sesión?"
+                className="superficie texto-dato w-full rounded-[var(--radius-control)] p-3 text-sm text-[var(--fg)] placeholder:text-[var(--fg-muted)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              />
+              <span className="texto-dato text-right text-xs text-[var(--fg-muted)]">
+                {caption.length}/280
+              </span>
+            </label>
+            {mensaje && <p className="text-sm text-[var(--danger)]">{mensaje}</p>}
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setAbierto(false)}>
+                Cancelar
+              </Button>
+              <Button onClick={publicar} disabled={estado === "enviando"}>
+                {estado === "enviando" ? "Publicando…" : "Publicar"}
+              </Button>
+            </div>
+          </Card>
+        </Dialogo>
+      )}
+    </>
   );
 }
 

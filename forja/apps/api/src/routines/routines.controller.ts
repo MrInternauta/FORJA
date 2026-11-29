@@ -38,6 +38,12 @@ export class RoutinesController {
     return { ok: true };
   }
 
+  /** Copia una rutina visible (propia o publica de perfil publico) como propia. */
+  @Post(":id/copy")
+  copy(@CurrentUser() user: JwtUser, @Param("id", ParseUUIDPipe) id: string) {
+    return this.routines.copy(user.id, user.role, id);
+  }
+
   @Delete(":id")
   @HttpCode(204)
   remove(@CurrentUser() user: JwtUser, @Param("id", ParseUUIDPipe) id: string) {

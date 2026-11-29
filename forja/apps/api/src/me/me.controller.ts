@@ -1,20 +1,11 @@
 import { Body, Controller, Delete, Get, HttpCode, Patch, Post } from "@nestjs/common";
-import { z } from "zod";
-import { AckRewardsSchema, OnboardingSchema, TimeZoneSchema } from "@forja/shared";
+import { AckRewardsSchema, OnboardingSchema, PatchMeSchema } from "@forja/shared";
 import { CurrentUser } from "../auth/current-user.decorator";
 import type { JwtUser } from "../auth/jwt-user";
 import { zodParse } from "../common/zod";
 import { MeService } from "./me.service";
 import { DatabaseService } from "../database/database.service";
 import { SupabaseAdminService } from "../auth/supabase-admin.service";
-
-const PatchMeSchema = z.object({
-  display_name: z.string().min(1).max(60).optional(),
-  avatar_url: z.string().url().optional(),
-  is_public: z.boolean().optional(),
-  weekly_goal: z.number().int().min(1).max(7).optional(),
-  time_zone: TimeZoneSchema.optional(),
-});
 
 @Controller()
 export class MeController {

@@ -1,6 +1,6 @@
 # ESTADO.md — Bitácora del proyecto
 
-Registro de lo construido en las sesiones de planeación y generación, con las verificaciones ejecutadas. Fuente de verdad para retomar el trabajo. Última actualización: 2026-10-13.
+Registro de lo construido en las sesiones de planeación y generación, con las verificaciones ejecutadas. Fuente de verdad para retomar el trabajo. Última actualización: 2026-11-29.
 
 ## Decisiones de contexto confirmadas
 
@@ -10,13 +10,13 @@ Registro de lo construido en las sesiones de planeación y generación, con las 
 | Equipo | 1 dev (solo founder) |
 | Plazo MVP / infra | 12–16 semanas / $50–200 USD/mes |
 | Región | LATAM (es-MX), sin requisitos regulatorios especiales; unidades en kg |
-| Pagos (Fase 3) | Stripe recomendado; aislado en futuro `BillingModule` (pregunta abierta #1 sin cerrar) |
+| Pagos (Fase 3) | **Stripe** (tarjeta internacional) basta por ahora; OXXO/SPEI se reevalúa con datos de conversión (2026-11-29). Aislado en futuro `BillingModule` |
 | Hosting | **Vercel** (web y api, integración Git; 2026-11-27). Las imágenes OCI se siguen construyendo en CI |
 | Racha | **Semanal** contra objetivo configurable 1–7 (no diaria); 1 semana de gracia ganada cada 4 cumplidas |
 
 ## Preguntas abiertas AÚN sin respuesta del founder
 
-1. ¿Tarjeta internacional (Stripe) basta o hace falta OXXO/SPEI (Mercado Pago)?
+1. ~~¿Stripe basta o hace falta OXXO/SPEI?~~ → Stripe por ahora (2026-11-29).
 2. Origen de la media del catálogo (propia / licenciada / catálogo reducido inicial).
 3. ~~Hosting definitivo del backend~~ → Vercel (2026-11-27).
 4. Proveedor LLM para Fase 3.
@@ -326,7 +326,6 @@ una sesión terminada sin red no aparecía hasta sincronizar, aunque Hoy ya la m
   E2E navegador: `/progreso` online 1,380 kg → offline con la sesión sin sincronizar 2,780 kg → tras sincronizar
   2,780 kg (no se cuenta dos veces).
 
-||||||| b1aac16
 ### Log de eventos de PR, `prs_25` y semanas de gracia (2026-11-27)
 
 Migración `00000000000007_log_prs.sql` (**el dueño la aplica en producción antes de mergear**): tabla `pr_events`
@@ -425,10 +424,40 @@ Antes la píldora leía Dexie cada 3 s: tardaba hasta 3 s en reaccionar y desper
 - Pruebas: vitest +12 (`descanso.test.ts` 7, `descanso-sw.test.ts` 5). Chrome real: con la página cerrada, el SW
   muestra el aviso a los 3 s; programado y cancelado, ninguno.
 
+### Fase 2 — Capa social, bloques 2A y 2B (2026-11-29, rama `feat/social-api`)
+
+Plan en `docs/plan-fase2-social.md`. Funciones de twitter-clone reconstruidas como `SocialModule` en NestJS y
+pantallas App Router (sin MongoDB/next-auth).
+
+- Migraciones aditivas `0008_social` (RLS endurecida), `0009_social_likes_avatares` (`post_likes`, `avatar_path`,
+  bucket `avatars`) y `0010_social_comentarios_notificaciones` (texto libre, `post_comments`, `notifications` +
+  enum espejo `NOTIFICATION_TYPES`, `bio`, `notification_prefs`). **Producción: las aplica el job `migrate` al
+  mergear a `main`.**
+- API: feed keyset, posts de workout o texto, likes, comentarios, notificaciones in-app, búsqueda, sugerencias,
+  perfiles públicos (privado ⇒ 404), follow, copiar rutina con `PLAN_LIMITS`. Contratos en `arquitectura.md` §4.
+- Web: `/feed` (5ª pestaña, composer, búsqueda, "A quién seguir"), `/u/[username]`, `/post/[id]`,
+  `/notificaciones` con indicador discreto, avatar (Storage directo) + bio + preferencias en `/perfil`, publicar
+  desde el resumen de `/sesion`. Social solo online; el SW no cachea sus rutas y el outbox no cambia.
+- Desviación del plan: no hay `/me/avatar-upload-url`; el cliente sube a Storage con su sesión (la regla "Supabase
+  solo para auth y media" lo permite) y la RLS de Storage limita a `avatars/{uid}/`.
+- Corregido al verificar: `INSERT … SELECT $N` sin cast fallaba con `uuid = text` (follow/like/comentario y la
+  copia de rutinas): casts `::uuid`.
+
+| Prueba | Resultado |
+|---|---|
+| `pnpm typecheck` / `pnpm build` | ✅ |
+| `pnpm test` | jest 45/45, vitest 104/104 |
+| Migraciones 0001–0010 en `supabase start` limpio | ✅ |
+| `e2e/api.mjs` | 139/139 |
+| `e2e/social.mjs` (2A + 2B, incl. RLS directa por PostgREST y Storage) | 82/82 |
+| `e2e/web.mjs` (regresión offline) | 47/47 |
+| `e2e/a11y.mjs` (axe WCAG 2.x A+AA, 4 rutas sociales × 2 temas × escritorio/móvil + objetivos ≥44 px en móvil) | 24/24, 0 violaciones (corregidos 3 objetivos de 40–42 px en `TarjetaPost` y el hilo) |
+
 ## Después (en orden)
 
 1. Pasada manual con VoiceOver/TalkBack.
-2. Fase 2 (social) y Fase 3 (Stripe + IA) según `docs/arquitectura.md` §7.
+2. Mergear Fase 2 a `main` (aplica 0008–0010 en producción) y pasada de lectores de pantalla también en las rutas sociales.
+3. Fase 3 (Stripe + IA) según `docs/arquitectura.md` §7.
 
 ## Deuda técnica registrada
 

@@ -71,12 +71,13 @@ El sync es la parte con más aristas del producto; lo que ya está resuelto no s
 
 ## Estado actual y siguiente tarea
 
-Ver `docs/ESTADO.md`. Resumen: Fase 0 + Fase 1 completas (semanas 3–13). Progreso real (semanas 12–13) ya está hecho:
-`/progreso` muestra resumen semanal, gráfica de volumen, heatmap muscular, barras por máquina, récords y vitrina de
-medallas. Accesibilidad: 0 violaciones axe y Lighthouse 100 en a11y. Batería E2E de cierre en `forja/e2e/` (fuera
-de CI: necesita Postgres y Chrome): API 101/101, navegador offline 34/34. Lo que falta para cerrar Fase 1:
+Ver `docs/ESTADO.md`. Resumen: Fase 0 + Fase 1 completas y en producción (Vercel). **Fase 2 (social, bloques 2A
+y 2B de `docs/plan-fase2-social.md`) implementada y verificada en la rama `feat/social-api`**, pendiente de mergear
+(el merge aplica las migraciones 0008–0010 en producción). Pagos de Fase 3: **Stripe** (decidido 2026-11-29).
+Batería E2E en `forja/e2e/` (fuera de CI: necesita `supabase start` y Chrome): `api.mjs`, `social.mjs`, `web.mjs`
+(offline) y `a11y.mjs` (axe + objetivos ≥44 px). `pnpm e2e` acepta `API_URL`, `WEB_URL` y `CHROME_PATH`. Pendiente:
 
-- Pasada MANUAL con VoiceOver (iOS Safari) y TalkBack (Android Chrome); el guion está en ESTADO.md.
+- Pasada MANUAL con VoiceOver (iOS Safari) y TalkBack (Android Chrome), incluidas las rutas sociales; guion en ESTADO.md.
 - Deudas conocidas: sin histórico de `weekly_goal`, sin push.
 
 Las fuentes se cargan con `next/font/google` en `app/layout.tsx` (autohospedadas, se descargan en BUILD: el build

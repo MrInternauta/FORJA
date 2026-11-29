@@ -23,3 +23,7 @@ export type AchievementTier = (typeof ACHIEVEMENT_TIERS)[number];
 /** Espejo de `pending_rewards.kind` (supabase/migrations/00000000000005_recompensas_pendientes.sql). */
 export const REWARD_KINDS = ["pr", "achievement", "streak"] as const;
 export type RewardKind = (typeof REWARD_KINDS)[number];
+
+/** Espejo de `notification_type` (supabase/migrations/00000000000010_social_comentarios_notificaciones.sql). */
+export const NOTIFICATION_TYPES = ["like", "comment", "follow"] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
