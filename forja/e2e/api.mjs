@@ -77,14 +77,35 @@ check("weekly_goal persistido", (await call(A.token, "GET", "/me")).body.stats.w
 section("Catálogo de ejercicios");
 r = await call(A.token, "GET", "/exercises?muscle_group=chest");
 check("filtro por grupo: solo pecho", r.status === 200 && r.body.items.length > 0 && r.body.items.every((e) => e.muscle_group === "chest"), r.body);
-const all = (await call(A.token, "GET", "/exercises")).body.items;
+const all = [];
+for (let cur = null; ; ) {
+  const page = (await call(A.token, "GET", `/exercises${cur ? `?cursor=${cur}` : ""}`)).body;
+  all.push(...page.items);
+  if (!page.next_cursor) break;
+  cur = page.next_cursor;
+}
+check("catálogo completo: 876 ejercicios", all.length === 876, all.length);
 const byName = (n) => all.find((e) => e.name === n);
 const BENCH = byName("Press banca"), SQUAT = byName("Sentadilla trasera"), ROW = byName("Remo con barra");
 check("catálogo trae los ejercicios sembrados", BENCH && SQUAT && ROW);
 r = await call(A.token, "GET", "/exercises?q=sentadilla");
 check("búsqueda por texto", r.status === 200 && r.body.items.some((e) => e.id === SQUAT.id));
-r = await call(A.token, "GET", `/exercises/${ROW.id}`);
+// Búsqueda bilingüe e insensible a acentos (name + name_en vía translate()).
+r = await call(A.token, "GET", "/exercises?q=bench%20press");
+const qEn = r.body.items;
+r = await call(A.token, "GET", "/exercises?q=press%20banca");
+const qEs = r.body.items;
+check('"bench press" y "press banca" hallan el mismo id', qEn[0]?.id === qEs[0]?.id && qEs[0]?.id === BENCH.id, { en: qEn[0]?.id, es: qEs[0]?.id });
+r = await call(A.token, "GET", "/exercises?q=extension");
+const qSinAccento = r.body.items;
+check("búsqueda sin acento halla 'Extensión…'", r.status === 200 && qSinAccento.some((e) => /Extensión/.test(e.name)), qSinAccento[0]?.name);
+r = await call(A.token, "GET", "/exercises?q=extensi%C3%B3n");
+check("búsqueda CON acento halla lo mismo", r.status === 200 && r.body.items.length === qSinAccento.length && r.body.items.every((e, i) => e.id === qSinAccento[i]?.id), r.body.items?.[0]?.name);
+r = await call(A.token, "GET", "/exercises?q=%25");
+check("'%' escapado no funciona como comodín", r.status === 200 && r.body.items.length === 0, r.body.items?.length);
+r = await call(A.token, "GET", `/exercises/${BENCH.id}`);
 check("detalle con secondary_muscles como array", r.status === 200 && Array.isArray(r.body.secondary_muscles), r.body?.secondary_muscles);
+check("detalle con instructions y 2 media_paths", Array.isArray(r.body.instructions) && r.body.instructions.length > 0 && r.body.media_paths?.length === 2 && r.body.name_en === "Barbell Bench Press - Medium Grip", { i: r.body.instructions?.length, m: r.body.media_paths });
 check("POST /exercises como FREE → 403", (await call(A.token, "POST", "/exercises", { name: "X", muscle_group: "chest", equipment: "barbell" })).status === 403);
 check("GET /exercises/:id inexistente → 404", (await call(A.token, "GET", `/exercises/${randomUUID()}`)).status === 404);
 
