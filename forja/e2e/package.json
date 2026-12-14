@@ -5,11 +5,13 @@
   "type": "module",
   "description": "E2E de cierre de fase: API contra Postgres real y navegador contra el build de producción",
   "scripts": {
-    "e2e": "node api.mjs && node web.mjs",
+    "e2e": "node api.mjs && node social.mjs && node web.mjs",
     "e2e:api": "node api.mjs",
+    "e2e:social": "node social.mjs",
     "e2e:web": "node web.mjs"
   },
   "devDependencies": {
+    "axe-core": "4.10.3",
     "puppeteer-core": "^25.13.0"
   }
 }

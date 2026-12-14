@@ -16,11 +16,11 @@
 
 Decisiones que requieren tu confirmación antes de avanzar a implementación:
 
-1. **Proveedor de pagos.** Recomiendo Stripe (ver §2, tabla comparativa), pero si el público objetivo paga mayoritariamente con OXXO/transferencia SPEI, Mercado Pago cambia la ecuación. ¿Tarjeta internacional es aceptable como único método en Fase 3?
+1. **Proveedor de pagos.** Recomiendo Stripe (ver §2, tabla comparativa), pero si el público objetivo paga mayoritariamente con OXXO/transferencia SPEI, Mercado Pago cambia la ecuación. ¿Tarjeta internacional es aceptable como único método en Fase 3? **Respuesta (2026-11-29): sí, Stripe basta por ahora.**
 2. **Origen de la media del catálogo.** ¿Producirás tus propias imágenes/videos, licenciarás un dataset existente, o empezamos con un catálogo reducido (~50 ejercicios) con media propia? Impacta costo, tiempo y riesgo legal (ver §8, R3).
 3. **Hosting del backend NestJS.** Propongo contenedor OCI en Fly.io o Railway (tabla en §2). ¿Tienes preferencia o un VPS existente donde correr Podman en producción?
 4. **Proveedor de IA (Fase 3).** ¿Alguna preferencia de proveedor LLM? El diseño lo abstrae detrás de un módulo NestJS, pero conviene decidirlo antes de la Fase 3 para estimar costo por usuario PRO. No incluyo precios porque cambian con frecuencia: verificar en la página del proveedor al llegar a esa fase.
-5. **Política de visibilidad por defecto.** ¿Los perfiles y entrenamientos nacen privados y el usuario opta por publicar (recomendado), o públicos por defecto como Hevy? Afecta RLS y el diseño del feed.
+5. **Política de visibilidad por defecto.** ¿Los perfiles y entrenamientos nacen privados y el usuario opta por publicar (recomendado), o públicos por defecto como Hevy? Afecta RLS y el diseño del feed. **Respuesta (2026-11-29): públicos por defecto** (migración 0011); los perfiles ya existentes no cambian — nadie optó por ser público.
 
 ---
 
@@ -118,7 +118,7 @@ create table public.profiles (
   display_name text,
   avatar_url   text,
   role         app_role not null default 'FREE',
-  is_public    boolean not null default false,
+  is_public    boolean not null default true,              -- público por defecto desde la migración 0011 (los perfiles preexistentes conservan su valor)
   time_zone    text not null default 'America/Mexico_City', -- IANA; las semanas se cortan en su lunes 00:00 (migración 0006)
   created_at   timestamptz not null default now()
 );
@@ -224,12 +224,15 @@ create index idx_follows_followee on public.follows (followee_id);
 create table public.posts (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null references public.profiles(id) on delete cascade,
-  workout_id uuid not null references public.workouts(id) on delete cascade,
+  workout_id uuid references public.workouts(id) on delete cascade,  -- null = post de texto libre (0010)
   caption    text,
   created_at timestamptz not null default now(),
   unique (workout_id)                        -- un workout se publica una sola vez
 );
 create index idx_posts_feed on public.posts (created_at desc);
+-- Migraciones 0008–0010 añaden: post_likes (PK post_id+user_id), post_comments,
+-- notifications (enum notification_type), profiles.avatar_path/bio/notification_prefs,
+-- bucket de Storage `avatars` y RLS endurecida (visibilidad = perfil público o propio).
 
 -- ===== Billing (Fase 3) =====
 create table public.subscriptions (
@@ -380,12 +383,25 @@ El registro/login ocurre **cliente ↔ Supabase Auth** (no pasa por NestJS). El 
 
 | Método | Ruta | Payload | Respuestas |
 |---|---|---|---|
-| GET | `/feed` | query: `cursor?` — posts de seguidos, orden cronológico inverso | `200` |
-| POST | `/posts` | `{ workout_id, caption? }` | `201`, `409` ya publicado |
-| DELETE | `/posts/:id` | — | `204` |
-| GET | `/users/:username` | perfil público + últimos posts | `200`, `404` |
-| POST | `/users/:username/follow` | — | `204` |
-| DELETE | `/users/:username/follow` | — | `204` |
+| GET | `/feed` | query: `cursor?` — seguidos + propios, solo perfiles públicos; keyset `(created_at, id)`; resumen del workout, `like_count`, `liked_by_me`, contador de comentarios | `200` |
+| POST | `/posts` | `{ workout_id?, caption? }` — workout propio **terminado** o texto libre (≤280); requiere perfil público | `201`, `409` ya publicado, `422` sesión sin terminar / perfil privado |
+| GET | `/posts/:id` | detalle + primera página de comentarios | `200`, `404` |
+| DELETE | `/posts/:id` | solo el autor | `204` |
+| POST / DELETE | `/posts/:id/like` | idempotente; sin XP ni medallas (§8) | `204` |
+| GET / POST | `/posts/:id/comments` | `cursor?` / `{ body }` (≤280) | `200` / `201` |
+| DELETE | `/comments/:id` | autor del comentario o dueño del post | `204` |
+| GET | `/notifications` | `cursor?` — bandeja in-app (like, comment, follow) | `200` |
+| GET | `/notifications/unread-count` | — | `200` |
+| POST | `/notifications/read` | `{ ids? }` (sin ids = todas) | `204` |
+| GET | `/users?q=` | prefijo de username | `200` |
+| GET | `/users/suggestions` | amigos de amigos públicos, luego más activos; excluye seguidos y a uno mismo | `200` |
+| GET | `/users/:username` | cabecera, bio, contadores, `following_by_me`; perfil privado ⇒ `404` (no revela existencia) | `200`, `404` |
+| GET | `/users/:username/posts` | `cursor?` | `200`, `404` |
+| POST / DELETE | `/users/:username/follow` | — | `204`, `400` a uno mismo, `404` |
+| POST | `/routines/:id/copy` | rutina de perfil público; respeta `PLAN_LIMITS` | `201`, `404`, `422` |
+| PATCH | `/me` | además: `avatar_path`, `bio` (≤160), `notification_prefs` | `200` |
+
+Like, comentario y follow generan la notificación en la misma transacción (sin auto-notificarse, sin duplicar likes/follows; deshacer el like borra la no leída). El avatar se sube directo a Supabase Storage (bucket `avatars`, carpeta `{uid}/`, RLS de Storage) y la API solo guarda `avatar_path`. Todo social es solo online: el SW no cachea estas rutas.
 
 ### Analytics
 
@@ -505,7 +521,7 @@ Monorepo (pnpm workspaces + Turborepo: `apps/web`, `apps/api`, `packages/shared`
 
 ### Fase 2 — Social (semanas 17–22, ~5–6 sem)
 
-Perfiles públicos opt-in, follows, publicar workout al feed, feed de seguidos paginado, copiar rutina pública.
+Perfiles públicos por defecto (opt-out en Perfil), follows, publicar workout al feed, feed de seguidos paginado, copiar rutina pública.
 
 **Listo cuando:** dos cuentas pueden seguirse, ver sus entrenamientos publicados y copiarse rutinas; RLS de visibilidad verificada con tests de integración; sin degradación del flujo offline.
 

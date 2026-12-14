@@ -11,6 +11,7 @@ import { DESCANSO_CANCEL_MESSAGE, DESCANSO_MESSAGE, crearProgramadorDescanso } f
  * - Media del catalogo (Supabase Storage): Cache-First con expiracion LRU.
  * - Recompensas pendientes (/me/rewards): Network-Only. Una copia en cache
  *   resucitaria celebraciones ya confirmadas.
+ * - Social (/feed, /posts, /users): Network-Only (solo online).
  * - Resto de GETs a la API: Network-First con fallback.
  * - Mutaciones: NUNCA pasan por el SW; viven en el outbox de IndexedDB.
  * - Background Sync: el SW despierta al volver la conexion y avisa a los
@@ -49,6 +50,19 @@ const serwist = new Serwist({
     },
     {
       matcher: ({ url }) => apiUrl !== "" && url.href.startsWith(`${apiUrl}/me/rewards`),
+      handler: new NetworkOnly(),
+    },
+    {
+      // Social solo online (fase 2): nunca una copia en cache del feed, posts o
+      // perfiles. Debe ir ANTES de la regla generica NetworkFirst de la API.
+      matcher: ({ url, request }) =>
+        request.method === "GET" &&
+        apiUrl !== "" &&
+        (url.href.startsWith(`${apiUrl}/feed`) ||
+          url.href.startsWith(`${apiUrl}/posts`) ||
+          url.href.startsWith(`${apiUrl}/comments`) ||
+          url.href.startsWith(`${apiUrl}/notifications`) ||
+          url.href.startsWith(`${apiUrl}/users`)),
       handler: new NetworkOnly(),
     },
     {

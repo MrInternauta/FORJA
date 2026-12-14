@@ -23,6 +23,8 @@ export const CreateRoutineSchema = z.object({
   name: z.string().min(1).max(80),
   description: z.string().max(500).nullable().optional(),
   exercises: z.array(RoutineExerciseInputSchema).min(1).max(50),
+  /** Publica: cualquier usuario puede verla y copiarla (mientras tu perfil sea publico). */
+  is_public: z.boolean().optional().default(false),
 });
 export type CreateRoutineInput = z.infer<typeof CreateRoutineSchema>;
 
@@ -42,6 +44,8 @@ export const RoutineDetailSchema = z.object({
   name: z.string(),
   description: z.string().nullable(),
   is_public: z.boolean(),
+  /** De que rutina se copio (POST /routines/:id/copy), o null si es original. */
+  copied_from: z.string().uuid().nullable(),
   exercises: z.array(
     z.object({
       id: z.string().uuid(),

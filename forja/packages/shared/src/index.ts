@@ -9,3 +9,4 @@ export * from "./schemas/workout";
 export * from "./schemas/analytics";
 export * from "./schemas/achievement";
 export * from "./schemas/reward";
+export * from "./schemas/social";

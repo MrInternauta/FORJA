@@ -64,7 +64,7 @@ const claim = JSON.parse(Buffer.from(A.token.split(".")[1], "base64url").toStrin
 check("JWT trae claim user_role=FREE (hook)", claim.user_role === "FREE", claim.user_role);
 r = await call(A.token, "GET", "/me");
 check("GET /me → perfil + stats", r.status === 200 && r.body.profile.username === userA && r.body.stats.weekly_goal === 3, r.body);
-check("privado por defecto", r.body?.profile?.is_public === false);
+check("público por defecto", r.body?.profile?.is_public === true);
 check("zona por defecto America/Mexico_City", r.body?.profile?.time_zone === MX, r.body?.profile?.time_zone);
 check("PATCH time_zone desconocida → 400", (await call(A.token, "PATCH", "/me", { time_zone: "Marte/Olympus_Mons" })).status === 400);
 check("PATCH time_zone=America/Bogota", (await call(A.token, "PATCH", "/me", { time_zone: "America/Bogota" })).status === 200);

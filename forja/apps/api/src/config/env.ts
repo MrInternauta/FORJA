@@ -9,6 +9,12 @@ const EnvSchema = z.object({
   CORS_ORIGIN: z.string().default("http://localhost:3000"),
   DATABASE_URL: z.string().url(),
   SUPABASE_URL: z.string().url(),
+  /**
+   * Base publica para URLs de Storage (avatares). Por defecto SUPABASE_URL:
+   * solo hace falta definirla si la URL publica difiere de la interna
+   * (p. ej. la API en contenedor habla con host.docker.internal).
+   */
+  STORAGE_PUBLIC_URL: z.string().url().optional().or(z.literal("")),
   /** Solo proyectos legacy HS256. Vacio => se usa el JWKS publico (claves asimetricas). */
   SUPABASE_JWT_SECRET: z.string().optional().or(z.literal("")),
   /** Opcional: habilita borrar auth.users en DELETE /me (Admin API). Vacio => solo se borra el perfil. */
