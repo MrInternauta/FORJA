@@ -12,14 +12,16 @@ Registro de lo construido en las sesiones de planeación y generación, con las 
 | Región | LATAM (es-MX), sin requisitos regulatorios especiales; unidades en kg |
 | Pagos (Fase 3) | **Stripe** (tarjeta internacional) basta por ahora; OXXO/SPEI se reevalúa con datos de conversión (2026-11-29). Aislado en futuro `BillingModule` |
 | Hosting | **Vercel** (web y api, integración Git; 2026-11-27). Las imágenes OCI se siguen construyendo en CI |
+| Catálogo de ejercicios | **free-exercise-db** (yuhonas, Unlicense, 876 ejercicios, commit fijado `f00c92c`), importado completo (incluye estiramientos), nombres e instrucciones traducidos a es-MX en el import, imágenes en Supabase Storage (2026-11-29). Hevy descartado: sus términos de API prohíben importar a otro tracker y no expone media |
+| Proveedor LLM (Fase 3) | **Interfaz genérica OpenAI-compatible** (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`), proveedor sin elegir: la API key se agrega después y sin ella el módulo de IA queda apagado (2026-11-29) |
 | Racha | **Semanal** contra objetivo configurable 1–7 (no diaria); 1 semana de gracia ganada cada 4 cumplidas |
 
 ## Preguntas abiertas AÚN sin respuesta del founder
 
 1. ~~¿Stripe basta o hace falta OXXO/SPEI?~~ → Stripe por ahora (2026-11-29).
-2. Origen de la media del catálogo (propia / licenciada / catálogo reducido inicial).
+2. ~~Origen de la media del catálogo~~ → free-exercise-db traducido, imágenes en Storage (2026-11-29).
 3. ~~Hosting definitivo del backend~~ → Vercel (2026-11-27).
-4. Proveedor LLM para Fase 3.
+4. ~~Proveedor LLM para Fase 3~~ → interfaz genérica OpenAI-compatible; el proveedor y la key se eligen al llegar (2026-11-29).
 5. ~~Visibilidad por defecto~~ → **público por defecto** (2026-11-29), los perfiles existentes no cambian.
 
 ## Hecho y verificado
@@ -460,11 +462,51 @@ con `PATCH /me {is_public:false}` explícito.
 | `e2e/web.mjs` (regresión offline) | 47/47 |
 | `e2e/a11y.mjs` (axe WCAG 2.x A+AA, 4 rutas sociales × 2 temas × escritorio/móvil + objetivos ≥44 px en móvil) | 24/24, 0 violaciones (corregidos 3 objetivos de 40–42 px en `TarjetaPost` y el hilo) |
 
+### Fase 2C — Catálogo free-exercise-db (2026-11-29, rama `feat/catalogo-free-exercise-db`)
+
+Dataset [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense) fijado en `f00c92c` y versionado
+verbatim en `supabase/catalogo/free-exercise-db.f00c92c.json`; traducción es-MX de nombre + instrucciones en
+`free-exercise-db.es.json` (los 876 ids, nombres únicos, mismo número de líneas que la fuente — lo valida
+`generar.mjs` y aborta si falta algo).
+
+- **`supabase/catalogo/`**: `mapeo.mjs` (músculos/equipo/categoría/nivel → enums FORJA, falla ruidoso en valor
+  desconocido; `mapeo.test.mjs` con `node --test`), `generar.mjs` (`pnpm catalogo:generar`, determinista) y
+  `subir-imagenes.mjs` (`pnpm catalogo:imagenes`, idempotente por HEAD, ~8 en paralelo, sin deps nuevas).
+- **Migración `0012` generada**: enums `exercise_level`/`exercise_category` (espejo `EXERCISE_LEVELS`/
+  `EXERCISE_CATEGORIES` en shared), columnas `source_id` único, `name_en`, `instructions`, `level`, `category`,
+  `media_paths`; bucket público `exercise-media` con la misma guarda `if exists storage` que 0009 (modo B). Los 14
+  seeds de 0002 se enlazan con `update … where name = … and source_id is null` (conservan uuid, nombre es-MX y
+  descripción; mapeo explícito en `generar.mjs`); los otros 862 entran con `on conflict (source_id) do nothing`.
+- **API**: `ExerciseSchema` + `CreateExerciseSchema` (ADMIN puede dar `instructions`/`level`/`category`);
+  `exercises.service` selecciona las columnas nuevas y `q` coincide con `name` O `name_en`, insensible a acentos y
+  mayúsculas vía `lower(translate(…))` en ambos lados, con `%`/`_` escapados (portable a los dos modos de BD, sin extensión).
+- **Web**: `lib/supabase/media.ts` (`exerciseMediaUrl`), `EjercicioThumb` en `/ejercicios` y en el picker de
+  rutinas (placeholder con icono si no hay media), ficha con imágenes "Inicio"/"Final", instrucciones en `<ol>`,
+  nivel/categoría con `LEVEL_LABELS`/`CATEGORY_LABELS` y "En inglés: …"; `sw.ts` sube `forja-media` a 600 entradas.
+- **Corregido al verificar**: `arr()` del generador no escapaba `'` dentro del literal SQL (una traducción con
+  `'T'` rompía el insert); Storage local devuelve 400 (no 404) en HEAD de objeto inexistente y exige la clave
+  `sb_secret_…` (no el JWT service_role heredado) — `existe()` acepta ambos códigos.
+
+| Prueba | Resultado |
+|---|---|
+| `node --test supabase/catalogo/mapeo.test.mjs` | 8/8 |
+| `pnpm catalogo:generar` determinista (dos corridas idénticas) | ✅ |
+| `pnpm typecheck` / `pnpm build` / `pnpm test` | ✅ (jest 45/45, vitest 106/106) |
+| `supabase db reset` con 0001–0012 | ✅ 876 filas, 14 seeds enlazados |
+| `pnpm catalogo:imagenes` (local) | 1745 subidas + 1 existente, 0 fallos; 2ª corrida: 1746 omitidas |
+| `e2e/api.mjs` | 145/145 (876 en catálogo, "bench press"="press banca", búsqueda con y sin acento, `%` literal, detalle con instrucciones + 2 media_paths) |
+| `e2e/social.mjs` | 82/82 |
+| `e2e/web.mjs` | 49/49 (miniatura carga, ficha con Inicio/Final e instrucciones) |
+| `e2e/a11y.mjs` | 36/36, 0 violaciones (incluye `/ejercicios` y la ficha, ambos temas, escritorio/móvil; corregidos input de búsqueda a ≥44 px y contraste de textos secundarios en el sheet) |
+
 ## Después (en orden)
 
-1. Pasada manual con VoiceOver/TalkBack.
-2. Mergear Fase 2 a `main` (aplica 0008–0010 en producción) y pasada de lectores de pantalla también en las rutas sociales.
-3. Fase 3 (Stripe + IA) según `docs/arquitectura.md` §7.
+1. **Fase 2C — Catálogo free-exercise-db: HECHA y verificada** (rama `feat/catalogo-free-exercise-db`, apilada
+   sobre `feat/social-api`, pendiente de mergear). Pendiente solo contra producción: correr `catalogo:imagenes`
+   con las credenciales reales tras aplicar 0012.
+2. Pasada manual con VoiceOver/TalkBack (también rutas sociales y detalle de ejercicio).
+3. Mergear Fase 2 + 2C a `main` (aplica 0008–0012 en producción) y correr el script de imágenes contra producción.
+4. Fase 3 (Stripe + IA genérica) según `docs/arquitectura.md` §7.
 
 ## Deuda técnica registrada
 

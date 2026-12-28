@@ -44,7 +44,7 @@ const serwist = new Serwist({
       handler: new CacheFirst({
         cacheName: "forja-media",
         plugins: [
-          new ExpirationPlugin({ maxEntries: 200, maxAgeSeconds: 30 * 24 * 60 * 60 }),
+          new ExpirationPlugin({ maxEntries: 600, maxAgeSeconds: 30 * 24 * 60 * 60 }),
         ],
       }),
     },
