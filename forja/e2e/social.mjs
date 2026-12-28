@@ -2,7 +2,7 @@
 // Requisitos: `supabase start`, API en :3001, migraciones 0001-0010 aplicadas.
 // Uso: pnpm --filter @forja/e2e e2e:social
 import { randomUUID } from "node:crypto";
-import { call, check, config, finish, newUser, onboard, section, signIn } from "./lib.mjs";
+import { call, check, config, finish, newUser, onboard, section } from "./lib.mjs";
 
 const iso = (d) => new Date(d).toISOString();
 const now = Date.now();
