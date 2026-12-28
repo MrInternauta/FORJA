@@ -52,6 +52,9 @@ export default function OnboardingPage() {
         <p className="mt-2 text-sm text-[var(--fg-muted)]">
           Elige el nombre con el que se firmará tu progreso.
         </p>
+        <p className="mt-2 text-sm text-[var(--fg-muted)]">
+          Tu perfil será público para que otros te encuentren; puedes hacerlo privado cuando quieras en Perfil.
+        </p>
       </div>
 
       <form onSubmit={submit} className="flex flex-col gap-3">

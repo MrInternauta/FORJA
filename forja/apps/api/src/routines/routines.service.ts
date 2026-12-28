@@ -40,17 +40,24 @@ export class RoutinesService {
     return { items, next_cursor: items.length === 50 ? items[items.length - 1].id : null };
   }
 
-  /** Visible si es propia o publica (contrato: 404 si no existe o no es visible). */
+  /**
+   * Visible si es propia o si es publica Y el perfil del dueno es publico
+   * (misma regla de visibilidad que el resto del social: lo oculto es 404).
+   */
   async detail(userId: string, routineId: string): Promise<RoutineDetail> {
     const [routine] = await this.db.query<{
       id: string;
       name: string;
       description: string | null;
       is_public: boolean;
+      copied_from: string | null;
     }>(
-      `select id, name, description, is_public
-       from public.routines
-       where id = $1 and (owner_id = $2 or is_public)`,
+      `select id, name, description, is_public, copied_from
+       from public.routines r
+       where r.id = $1 and (r.owner_id = $2
+                            or (r.is_public and exists (
+                                  select 1 from public.profiles p
+                                  where p.id = r.owner_id and p.is_public)))`,
       [routineId, userId],
     );
     if (!routine) throw new NotFoundException("Rutina no encontrada");
@@ -115,9 +122,9 @@ export class RoutinesService {
       const {
         rows: [{ id }],
       } = await tx.query<{ id: string }>(
-        `insert into public.routines (owner_id, name, description)
-         values ($1, $2, $3) returning id`,
-        [userId, input.name, input.description ?? null],
+        `insert into public.routines (owner_id, name, description, is_public)
+         values ($1, $2, $3, $4) returning id`,
+        [userId, input.name, input.description ?? null, input.is_public],
       );
       await this.insertChildren(tx, id, input);
       return { id };
@@ -134,12 +141,63 @@ export class RoutinesService {
       if (!owned.rowCount) throw new NotFoundException("Rutina no encontrada");
 
       await tx.query(
-        `update public.routines set name = $2, description = $3, updated_at = now() where id = $1`,
-        [routineId, input.name, input.description ?? null],
+        `update public.routines set name = $2, description = $3, is_public = $4, updated_at = now() where id = $1`,
+        [routineId, input.name, input.description ?? null, input.is_public],
       );
       await tx.query("delete from public.routine_exercises where routine_id = $1", [routineId]);
       await this.insertChildren(tx, routineId, input);
     });
+  }
+
+  /**
+   * Copia una rutina visible (propia, o publica de perfil publico) como propia.
+   * Respeta los mismos limites de plan que crear (422 con el mismo copy).
+   * La copia nace privada y con `copied_from` apuntando al original.
+   */
+  async copy(userId: string, role: AppRole, routineId: string): Promise<RoutineDetail> {
+    const [src] = await this.db.query<{ name: string; description: string | null }>(
+      `select r.name, r.description
+       from public.routines r
+       where r.id = $1 and (r.owner_id = $2
+                            or (r.is_public and exists (
+                                  select 1 from public.profiles p
+                                  where p.id = r.owner_id and p.is_public)))`,
+      [routineId, userId],
+    );
+    if (!src) throw new NotFoundException("Rutina no encontrada");
+
+    const newId = await this.db.tx(async (tx) => {
+      await this.enforcePlanLimit(tx, userId, role);
+      const {
+        rows: [{ id }],
+      } = await tx.query<{ id: string }>(
+        `insert into public.routines (owner_id, name, description, is_public, copied_from)
+         values ($1, $2, $3, false, $4) returning id`,
+        [userId, src.name, src.description, routineId],
+      );
+      // Hijos en la misma tx: el join por position es seguro porque
+      // (routine_id, position) es unico en routine_exercises.
+      await tx.query(
+        `with src_ex as (
+           select id, exercise_id, position, notes
+           from public.routine_exercises where routine_id = $2
+         ),
+         ins as (
+           insert into public.routine_exercises (routine_id, exercise_id, position, notes)
+           select $1::uuid, exercise_id, position, notes from src_ex
+           returning id, position
+         )
+         insert into public.routine_sets (routine_exercise_id, position, target_reps, target_weight_kg, target_rpe)
+         select ins.id, rs.position, rs.target_reps, rs.target_weight_kg, rs.target_rpe
+         from src_ex
+         join public.routine_sets rs on rs.routine_exercise_id = src_ex.id
+         join ins on ins.position = src_ex.position`,
+        [id, routineId],
+      );
+      return id;
+    });
+
+    return this.detail(userId, newId);
   }
 
   async remove(userId: string, routineId: string): Promise<void> {

@@ -4,10 +4,12 @@ import type {
   AchievementMetricValues,
   AchievementStatus,
   OnboardingInput,
+  PatchMeInput,
   PendingReward,
   Profile,
   UserStats,
 } from "@forja/shared";
+import { env } from "../config/env";
 import { DatabaseService } from "../database/database.service";
 
 @Injectable()
@@ -31,7 +33,7 @@ export class MeService {
         .query<Profile>(
           `insert into public.profiles (id, username, display_name, time_zone)
            values ($1, $2, $3, $4)
-           returning id, username, display_name, avatar_url, role, is_public, time_zone`,
+           returning id, username, display_name, avatar_url, role, is_public, time_zone, bio, notification_prefs`,
           [userId, input.username, input.display_name ?? null, input.time_zone ?? DEFAULT_TIME_ZONE],
         )
         .catch(zonaDesconocida);
@@ -42,7 +44,7 @@ export class MeService {
 
   async getMe(userId: string): Promise<{ profile: Profile; stats: UserStats }> {
     const [profile] = await this.db.query<Profile>(
-      `select id, username, display_name, avatar_url, role, is_public, time_zone
+      `select id, username, display_name, avatar_url, role, is_public, time_zone, bio, notification_prefs
        from public.profiles where id = $1`,
       [userId],
     );
@@ -110,38 +112,53 @@ export class MeService {
     });
   }
 
-  async updateMe(
-    userId: string,
-    patch: {
-      display_name?: string;
-      avatar_url?: string;
-      is_public?: boolean;
-      weekly_goal?: number;
-      time_zone?: string;
-    },
-  ): Promise<void> {
+  async updateMe(userId: string, patch: PatchMeInput): Promise<void> {
+    // avatar_path: la ruta debe vivir en la carpeta del propio usuario
+    // (Storage RLS solo deja subir ahi; esto lo reforzamos en la API).
+    // `null` = quitar la foto; ausente = no tocar avatar_url.
+    let avatarUrl: string | null | undefined;
+    if (patch.avatar_path !== undefined) {
+      if (patch.avatar_path === null) {
+        avatarUrl = null;
+      } else {
+        if (!patch.avatar_path.startsWith(`${userId}/`)) {
+          throw new BadRequestException("La imagen debe estar en tu carpeta");
+        }
+        const base = env.STORAGE_PUBLIC_URL || env.SUPABASE_URL;
+        avatarUrl = `${base}/storage/v1/object/public/avatars/${patch.avatar_path}`;
+      }
+    }
+
     // Como weekly_goal, una zona nueva no recalcula la racha guardada: se recalcula en el proximo sync.
     await this.db.tx(async (tx) => {
       if (
         patch.display_name !== undefined ||
-        patch.avatar_url !== undefined ||
+        avatarUrl !== undefined ||
         patch.is_public !== undefined ||
-        patch.time_zone !== undefined
+        patch.time_zone !== undefined ||
+        patch.bio !== undefined ||
+        patch.notification_prefs !== undefined
       ) {
         await tx
           .query(
             `update public.profiles set
-               display_name = coalesce($2, display_name),
-               avatar_url   = coalesce($3, avatar_url),
-               is_public    = coalesce($4, is_public),
-               time_zone    = coalesce($5, time_zone)
+               display_name       = coalesce($2, display_name),
+               avatar_url         = case when $3 then $4 else avatar_url end,
+               is_public          = coalesce($5, is_public),
+               time_zone          = coalesce($6, time_zone),
+               bio                = case when $7 then $8 else bio end,
+               notification_prefs = coalesce($9, notification_prefs)
              where id = $1`,
             [
               userId,
               patch.display_name ?? null,
-              patch.avatar_url ?? null,
+              avatarUrl !== undefined,
+              avatarUrl,
               patch.is_public ?? null,
               patch.time_zone ?? null,
+              patch.bio !== undefined,
+              patch.bio ?? null,
+              patch.notification_prefs ? JSON.stringify(patch.notification_prefs) : null,
             ],
           )
           .catch(zonaDesconocida);

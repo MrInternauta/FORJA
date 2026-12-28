@@ -66,6 +66,7 @@ export function RoutineBuilder({ routineId, initial }: Props) {
   const edit = Boolean(routineId);
   const [name, setName] = useState(initial?.name ?? "");
   const [description, setDescription] = useState(initial?.description ?? "");
+  const [isPublic, setIsPublic] = useState(initial?.is_public ?? false);
   const [exercises, setExercises] = useState<DraftExercise[]>(initial ? fromDetail(initial) : []);
   const [picking, setPicking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -177,6 +178,7 @@ export function RoutineBuilder({ routineId, initial }: Props) {
     const payload = {
       name: name.trim(),
       description: description.trim() || null,
+      is_public: isPublic,
       exercises: exercises.map((ex, i) => ({
         exercise_id: ex.exercise_id,
         position: i + 1,
@@ -277,6 +279,34 @@ export function RoutineBuilder({ routineId, initial }: Props) {
           />
         </label>
       </div>
+
+      <Card className="flex items-center justify-between gap-4">
+        <div>
+          <p id="rutina-publica-label" className="text-sm font-medium text-[var(--fg)]">
+            Rutina pública
+          </p>
+          <p id="rutina-publica-desc" className="text-xs text-[var(--fg-muted)]">
+            Cualquiera podrá verla y copiarla mientras tu perfil sea público.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={isPublic}
+          aria-labelledby="rutina-publica-label"
+          aria-describedby="rutina-publica-desc"
+          onClick={() => setIsPublic((v) => !v)}
+          className={`relative h-7 w-12 shrink-0 rounded-full border after:absolute after:-inset-2 after:content-[''] transition-colors duration-[var(--duration-fast)] ${
+            isPublic ? "border-[var(--accent)] bg-[var(--accent)]" : "border-[var(--border)] bg-[var(--bg)]"
+          }`}
+        >
+          <span
+            className={`absolute top-0.5 h-[22px] w-[22px] rounded-full transition-[left] duration-[var(--duration-fast)] ${
+              isPublic ? "left-[24px] bg-[var(--accent-contrast)]" : "left-0.5 bg-[var(--fg)]"
+            }`}
+          />
+        </button>
+      </Card>
 
       {exercises.length === 0 && (
         <Card className="py-8 text-center text-sm text-[var(--fg-muted)]">

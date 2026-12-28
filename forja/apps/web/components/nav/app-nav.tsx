@@ -2,10 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Dumbbell, Flame, TrendingUp, User } from "lucide-react";
+import { Bell, Dumbbell, Flame, TrendingUp, User, Users } from "lucide-react";
+import { useUnreadNotifications } from "@/lib/social/use-unread";
 
 const ITEMS = [
   { href: "/hoy", label: "Hoy", icon: Flame },
+  { href: "/feed", label: "Feed", icon: Users },
   { href: "/entrenar", label: "Entrenar", icon: Dumbbell },
   { href: "/progreso", label: "Progreso", icon: TrendingUp },
   { href: "/perfil", label: "Perfil", icon: User },
@@ -15,10 +17,10 @@ const ITEMS = [
  * Navegacion responsive (plan de diseno §6.1):
  * - < lg: bottom tab bar translucida (vidrio), objetivos tactiles >= 44px.
  * - >= lg: sidebar fija a la izquierda.
- * (Feed se anade como 5a entrada en Fase 2.)
  */
 export function AppNav() {
   const pathname = usePathname();
+  const unread = useUnreadNotifications(pathname);
 
   return (
     <>
@@ -78,6 +80,30 @@ export function AppNav() {
               </li>
             );
           })}
+          {/* Notificaciones: solo sidebar (en movil entra por la campana del feed). */}
+          <li>
+            <Link
+              href="/notificaciones"
+              aria-current={pathname.startsWith("/notificaciones") ? "page" : undefined}
+              aria-label={unread ? "Notificaciones, hay nuevas" : undefined}
+              className={`flex min-h-11 items-center gap-3 rounded-[var(--radius-control)] px-3 py-2.5 text-sm transition-colors duration-[var(--duration-fast)] ${
+                pathname.startsWith("/notificaciones")
+                  ? "bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] font-semibold text-[var(--fg)] [&>svg]:text-[var(--accent)]"
+                  : "text-[var(--fg-muted)] hover:bg-[color-mix(in_srgb,var(--fg)_6%,transparent)] hover:text-[var(--fg)]"
+              }`}
+            >
+              <span className="relative">
+                <Bell size={18} strokeWidth={1.75} />
+                {unread && (
+                  <span
+                    aria-hidden
+                    className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--accent)]"
+                  />
+                )}
+              </span>
+              Notificaciones
+            </Link>
+          </li>
         </ul>
       </nav>
     </>

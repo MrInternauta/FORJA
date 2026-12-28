@@ -6,6 +6,7 @@ import type { Exercise, MuscleGroup } from "@forja/shared";
 import { MUSCLE_GROUPS } from "@forja/shared";
 import { api } from "@/lib/api";
 import { EQUIPMENT_LABELS, MUSCLE_LABELS } from "@/lib/labels";
+import { EjercicioThumb } from "@/components/catalogo/ejercicio-thumb";
 import { Dialogo } from "@/components/ui/dialogo";
 
 interface Props {
@@ -114,9 +115,10 @@ export function ExercisePicker({ onSelect, onClose }: Props) {
                   <button
                     type="button"
                     onClick={() => onSelect(ex)}
-                    className="superficie flex w-full items-center justify-between p-3 text-left transition-colors duration-[var(--duration-fast)] hover:border-[var(--accent)]"
+                    className="superficie flex w-full items-center gap-3 p-3 text-left transition-colors duration-[var(--duration-fast)] hover:border-[var(--accent)]"
                   >
-                    <div className="min-w-0">
+                    <EjercicioThumb mediaPaths={ex.media_paths} />
+                    <div className="min-w-0 flex-1">
                       <p className="truncate font-medium text-[var(--fg)]">{ex.name}</p>
                       <p className="text-sm text-[var(--fg-muted)]">
                         {MUSCLE_LABELS[ex.muscle_group]} · {EQUIPMENT_LABELS[ex.equipment]}

@@ -16,11 +16,11 @@
 
 Decisiones que requieren tu confirmación antes de avanzar a implementación:
 
-1. **Proveedor de pagos.** Recomiendo Stripe (ver §2, tabla comparativa), pero si el público objetivo paga mayoritariamente con OXXO/transferencia SPEI, Mercado Pago cambia la ecuación. ¿Tarjeta internacional es aceptable como único método en Fase 3?
-2. **Origen de la media del catálogo.** ¿Producirás tus propias imágenes/videos, licenciarás un dataset existente, o empezamos con un catálogo reducido (~50 ejercicios) con media propia? Impacta costo, tiempo y riesgo legal (ver §8, R3).
+1. **Proveedor de pagos.** Recomiendo Stripe (ver §2, tabla comparativa), pero si el público objetivo paga mayoritariamente con OXXO/transferencia SPEI, Mercado Pago cambia la ecuación. ¿Tarjeta internacional es aceptable como único método en Fase 3? **Respuesta (2026-11-29): sí, Stripe basta por ahora.**
+2. **Origen de la media del catálogo.** ¿Producirás tus propias imágenes/videos, licenciarás un dataset existente, o empezamos con un catálogo reducido (~50 ejercicios) con media propia? Impacta costo, tiempo y riesgo legal (ver §8, R3). **Respuesta (2026-11-29): dataset [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (Unlicense) completo, traducido a es-MX, imágenes en Supabase Storage** (Fase 2C, §7). Hevy se descartó: sus términos de API prohíben importar datos a otro tracker y su API no expone media.
 3. **Hosting del backend NestJS.** Propongo contenedor OCI en Fly.io o Railway (tabla en §2). ¿Tienes preferencia o un VPS existente donde correr Podman en producción?
-4. **Proveedor de IA (Fase 3).** ¿Alguna preferencia de proveedor LLM? El diseño lo abstrae detrás de un módulo NestJS, pero conviene decidirlo antes de la Fase 3 para estimar costo por usuario PRO. No incluyo precios porque cambian con frecuencia: verificar en la página del proveedor al llegar a esa fase.
-5. **Política de visibilidad por defecto.** ¿Los perfiles y entrenamientos nacen privados y el usuario opta por publicar (recomendado), o públicos por defecto como Hevy? Afecta RLS y el diseño del feed.
+4. **Proveedor de IA (Fase 3).** ¿Alguna preferencia de proveedor LLM? El diseño lo abstrae detrás de un módulo NestJS, pero conviene decidirlo antes de la Fase 3 para estimar costo por usuario PRO. No incluyo precios porque cambian con frecuencia: verificar en la página del proveedor al llegar a esa fase. **Respuesta (2026-11-29): interfaz genérica OpenAI-compatible** (`LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`); el proveedor se elige al llegar a la Fase 3 y la key se agrega entonces. Sin key, el módulo de IA queda apagado (los endpoints responden 503 legible).
+5. **Política de visibilidad por defecto.** ¿Los perfiles y entrenamientos nacen privados y el usuario opta por publicar (recomendado), o públicos por defecto como Hevy? Afecta RLS y el diseño del feed. **Respuesta (2026-11-29): públicos por defecto** (migración 0011); los perfiles ya existentes no cambian — nadie optó por ser público.
 
 ---
 
@@ -110,6 +110,11 @@ create type equipment_type as enum (
   'barbell','dumbbell','machine','cable','bodyweight','kettlebell','band','cardio_machine','other'
 );
 create type subscription_status as enum ('active','past_due','canceled','incomplete');
+-- Migración 0012 (catálogo free-exercise-db):
+create type exercise_level as enum ('beginner','intermediate','expert');
+create type exercise_category as enum (
+  'strength','stretching','plyometrics','powerlifting','olympic_weightlifting','strongman','cardio'
+);
 
 -- ===== Perfiles (1:1 con auth.users) =====
 create table public.profiles (
@@ -118,7 +123,7 @@ create table public.profiles (
   display_name text,
   avatar_url   text,
   role         app_role not null default 'FREE',
-  is_public    boolean not null default false,
+  is_public    boolean not null default true,              -- público por defecto desde la migración 0011 (los perfiles preexistentes conservan su valor)
   time_zone    text not null default 'America/Mexico_City', -- IANA; las semanas se cortan en su lunes 00:00 (migración 0006)
   created_at   timestamptz not null default now()
 );
@@ -133,6 +138,13 @@ create table public.exercises (
   equipment     equipment_type not null,
   media_url     text,            -- objeto en Storage (bucket público 'exercise-media')
   media_type    text check (media_type in ('image','video')),
+  -- Columnas añadidas por la migración 0012 (catálogo free-exercise-db):
+  source_id     text unique,     -- id en el dataset origen (NULL en ejercicios ADMIN sin catálogo)
+  name_en       text,            -- nombre original en inglés, buscable
+  instructions  text[] not null default '{}',
+  level         exercise_level,
+  category      exercise_category,
+  media_paths   text[] not null default '{}', -- rutas relativas en el bucket 'exercise-media'
   is_active     boolean not null default true,
   created_at    timestamptz not null default now()
 );
@@ -224,12 +236,15 @@ create index idx_follows_followee on public.follows (followee_id);
 create table public.posts (
   id         uuid primary key default gen_random_uuid(),
   user_id    uuid not null references public.profiles(id) on delete cascade,
-  workout_id uuid not null references public.workouts(id) on delete cascade,
+  workout_id uuid references public.workouts(id) on delete cascade,  -- null = post de texto libre (0010)
   caption    text,
   created_at timestamptz not null default now(),
   unique (workout_id)                        -- un workout se publica una sola vez
 );
 create index idx_posts_feed on public.posts (created_at desc);
+-- Migraciones 0008–0010 añaden: post_likes (PK post_id+user_id), post_comments,
+-- notifications (enum notification_type), profiles.avatar_path/bio/notification_prefs,
+-- bucket de Storage `avatars` y RLS endurecida (visibilidad = perfil público o propio).
 
 -- ===== Billing (Fase 3) =====
 create table public.subscriptions (
@@ -347,9 +362,9 @@ El registro/login ocurre **cliente ↔ Supabase Auth** (no pasa por NestJS). El 
 
 | Método | Ruta | Payload | Respuestas |
 |---|---|---|---|
-| GET | `/exercises` | query: `muscle_group?, equipment?, q?, cursor?` | `200` lista paginada |
+| GET | `/exercises` | query: `muscle_group?, equipment?, q?, cursor?` (`q` coincide con `name` o `name_en`, insensible a acentos y mayúsculas) | `200` lista paginada |
 | GET | `/exercises/:id` | — | `200`, `404` |
-| POST | `/exercises` | `{ name, description?, muscle_group, equipment, media_type? }` **ADMIN** | `201`, `403` |
+| POST | `/exercises` | `{ name, description?, muscle_group, equipment, media_type?, instructions?, level?, category? }` **ADMIN** | `201`, `403` |
 | PATCH | `/exercises/:id` | campos parciales **ADMIN** | `200`, `403` |
 | DELETE | `/exercises/:id` | soft-delete (`is_active=false`) **ADMIN** | `204`, `403` |
 | POST | `/exercises/:id/media-upload-url` | `{ content_type }` → URL firmada de subida **ADMIN** | `200`, `403` |
@@ -380,12 +395,25 @@ El registro/login ocurre **cliente ↔ Supabase Auth** (no pasa por NestJS). El 
 
 | Método | Ruta | Payload | Respuestas |
 |---|---|---|---|
-| GET | `/feed` | query: `cursor?` — posts de seguidos, orden cronológico inverso | `200` |
-| POST | `/posts` | `{ workout_id, caption? }` | `201`, `409` ya publicado |
-| DELETE | `/posts/:id` | — | `204` |
-| GET | `/users/:username` | perfil público + últimos posts | `200`, `404` |
-| POST | `/users/:username/follow` | — | `204` |
-| DELETE | `/users/:username/follow` | — | `204` |
+| GET | `/feed` | query: `cursor?` — seguidos + propios, solo perfiles públicos; keyset `(created_at, id)`; resumen del workout, `like_count`, `liked_by_me`, contador de comentarios | `200` |
+| POST | `/posts` | `{ workout_id?, caption? }` — workout propio **terminado** o texto libre (≤280); requiere perfil público | `201`, `409` ya publicado, `422` sesión sin terminar / perfil privado |
+| GET | `/posts/:id` | detalle + primera página de comentarios | `200`, `404` |
+| DELETE | `/posts/:id` | solo el autor | `204` |
+| POST / DELETE | `/posts/:id/like` | idempotente; sin XP ni medallas (§8) | `204` |
+| GET / POST | `/posts/:id/comments` | `cursor?` / `{ body }` (≤280) | `200` / `201` |
+| DELETE | `/comments/:id` | autor del comentario o dueño del post | `204` |
+| GET | `/notifications` | `cursor?` — bandeja in-app (like, comment, follow) | `200` |
+| GET | `/notifications/unread-count` | — | `200` |
+| POST | `/notifications/read` | `{ ids? }` (sin ids = todas) | `204` |
+| GET | `/users?q=` | prefijo de username | `200` |
+| GET | `/users/suggestions` | amigos de amigos públicos, luego más activos; excluye seguidos y a uno mismo | `200` |
+| GET | `/users/:username` | cabecera, bio, contadores, `following_by_me`; perfil privado ⇒ `404` (no revela existencia) | `200`, `404` |
+| GET | `/users/:username/posts` | `cursor?` | `200`, `404` |
+| POST / DELETE | `/users/:username/follow` | — | `204`, `400` a uno mismo, `404` |
+| POST | `/routines/:id/copy` | rutina de perfil público; respeta `PLAN_LIMITS` | `201`, `404`, `422` |
+| PATCH | `/me` | además: `avatar_path`, `bio` (≤160), `notification_prefs` | `200` |
+
+Like, comentario y follow generan la notificación en la misma transacción (sin auto-notificarse, sin duplicar likes/follows; deshacer el like borra la no leída). El avatar se sube directo a Supabase Storage (bucket `avatars`, carpeta `{uid}/`, RLS de Storage) y la API solo guarda `avatar_path`. Todo social es solo online: el SW no cachea estas rutas.
 
 ### Analytics
 
@@ -505,13 +533,27 @@ Monorepo (pnpm workspaces + Turborepo: `apps/web`, `apps/api`, `packages/shared`
 
 ### Fase 2 — Social (semanas 17–22, ~5–6 sem)
 
-Perfiles públicos opt-in, follows, publicar workout al feed, feed de seguidos paginado, copiar rutina pública.
+Perfiles públicos por defecto (opt-out en Perfil), follows, publicar workout al feed, feed de seguidos paginado, copiar rutina pública.
 
 **Listo cuando:** dos cuentas pueden seguirse, ver sus entrenamientos publicados y copiarse rutinas; RLS de visibilidad verificada con tests de integración; sin degradación del flujo offline.
 
+### Fase 2C — Catálogo free-exercise-db (~1–2 sem)
+
+Importar los 876 ejercicios de free-exercise-db (commit fijado `f00c92c`, Unlicense) con nombre e instrucciones en
+es-MX (traducción versionada en el repo, generada una vez), nombre original en inglés buscable, nivel y categoría.
+Las imágenes (2 por ejercicio: inicio y fin del movimiento) se suben con un script idempotente a un bucket público
+`exercise-media` de Supabase Storage; la BD guarda la ruta relativa y el cliente arma la URL. Los 14 ejercicios
+sembrados en 0002 se enlazan a su equivalente del dataset en vez de duplicarse (los workouts existentes los
+referencian por FK). Mapeo de músculos y equipo a los enums existentes (sin enums nuevos de músculo: el heatmap tiene
+11 grupos).
+
+**Listo cuando:** `/ejercicios` muestra el catálogo completo en español con imagen; el detalle muestra las dos
+imágenes y las instrucciones; buscar "bench press" o "press banca" encuentra el mismo ejercicio; workouts y PRs
+previos siguen intactos; el SW cachea las imágenes vistas.
+
 ### Fase 3 — Premium + IA (semanas 23–29, ~6–7 sem)
 
-Integración Stripe (Checkout + Customer Portal + webhooks → rol PRO), gating de plan, módulo de IA en NestJS (generación de rutinas y recomendaciones a partir de historial y objetivos, con cuotas por usuario y caché de respuestas), pantalla de upgrade.
+Integración Stripe (Checkout + Customer Portal + webhooks → rol PRO), gating de plan, módulo de IA en NestJS detrás de una interfaz genérica OpenAI-compatible (proveedor intercambiable por configuración; sin `LLM_API_KEY` queda apagado) (generación de rutinas y recomendaciones a partir de historial y objetivos, con cuotas por usuario y caché de respuestas), pantalla de upgrade.
 
 **Listo cuando:** un pago de prueba (modo test) convierte FREE→PRO y el impago revierte; un PRO genera una rutina con IA que respeta el catálogo real (validada contra IDs existentes, nunca ejercicios inventados); costo de IA por usuario medido y con tope.
 
