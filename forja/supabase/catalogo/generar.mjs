@@ -88,7 +88,7 @@ const arr = (xs) =>
   `'{${xs.map((x) => `"${x.replaceAll("\\", "\\\\").replaceAll('"', '\\"').replaceAll("'", "''")}"`).join(",")}}'`;
 
 const seedIds = new Set(Object.values(SEED_MAP));
-const seedByDatasetId = Object.fromEntries(Object.entries(SEED_MAP).map(([s, id]) => [id, s]));
+const _seedByDatasetId = Object.fromEntries(Object.entries(SEED_MAP).map(([s, id]) => [id, s]));
 
 /* ---------------- emision ---------------- */
 const L = [];
@@ -132,7 +132,7 @@ L.push(``);
 L.push(`-- ===== Los 14 seeds se enlazan a su equivalente del dataset =====`);
 for (const [seed, id] of Object.entries(SEED_MAP)) {
   const e = DATASET.find((x) => x.id === id);
-  const { primario, secundarios } = mapMusculos(e);
+  const { primario: _primario, secundarios: _secundarios } = mapMusculos(e);
   const t = ES[id];
   L.push(`update public.exercises set`);
   L.push(`  source_id    = ${lit(id)},`);

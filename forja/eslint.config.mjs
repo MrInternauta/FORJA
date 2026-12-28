@@ -50,7 +50,7 @@ export default tseslint.config(
   // Scripts de build y ficheros de configuracion: corren en Node, no en el
   // navegador, asi que sus globals no son los de `js.configs.recommended`.
   {
-    files: ["**/scripts/**/*.{mjs,js}", "**/*.config.{mjs,js}"],
+    files: ["**/scripts/**/*.{mjs,js}", "**/*.config.{mjs,js}", "**/supabase/catalogo/**/*.mjs"],
     languageOptions: {
       globals: {
         console: "readonly",
@@ -58,6 +58,8 @@ export default tseslint.config(
         URL: "readonly",
         Buffer: "readonly",
         __dirname: "readonly",
+        fetch: "readonly",
+        setTimeout: "readonly",
       },
     },
   },
